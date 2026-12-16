@@ -13,8 +13,9 @@ const { resolveBrowserPath } = require('../out/browser');
   cfg.cover.enabled = false;
   cfg.toc.enabled = false;
   const source = fs.readFileSync(path.join(__dirname, 'doc-table-widths.md'), 'utf8');
-  const longTable = '\n\n### ページをまたぐ表\n\n| # | 説明 |\n|---|---|\n' +
-    Array.from({ length: 90 }, (_, i) => `| ${i + 1} | ROW${String(i + 1).padStart(3, '0')} 支店ごとの接続を管理します。必要な接続を確保し、利用後に返却します。 |`).join('\n');
+  // 3 列目は前半だけ長い値、後半は短い「同上」。ページごとに列幅を決め直すと後半のページで罫線がずれる
+  const longTable = '\n\n### ページをまたぐ表\n\n| # | 説明 | 上限 |\n|---|---|---|\n' +
+    Array.from({ length: 90 }, (_, i) => `| ${i + 1} | ROW${String(i + 1).padStart(3, '0')} 支店ごとの接続を管理します。必要な接続を確保し、利用後に返却します。 | ${i < 30 ? 'HumanRoleBoundary-v5' : '同上'} |`).join('\n');
   process.env.PUPPETEER_EXECUTABLE_PATH = resolveBrowserPath('');
   const { default: Printer } = await import('pagedjs-cli');
   fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
@@ -48,6 +49,12 @@ const { resolveBrowserPath } = require('../out/browser');
               const box = t.closest('.pagedjs_page_content').getBoundingClientRect();
               return rect.right > box.right + 2 || rect.left < box.left - 2 || t.scrollWidth > t.clientWidth + 2;
             }).length,
+            // Paged.js は分割した表の断片に同じ data-ref を付ける。断片ごとの列幅の最大の差 (px)
+            columnDrift: Math.max(0, ...Object.values(tables.reduce((groups, t) => {
+              (groups[t.getAttribute('data-ref')] ||= []).push([...t.rows[0].cells].map(c => c.getBoundingClientRect().width));
+              return groups;
+            }, {})).filter(parts => parts.length > 1).flatMap(parts =>
+              parts.flatMap(widths => widths.map((w, i) => Math.abs(w - parts[0][i]))))),
             rows: [...document.querySelectorAll('.pagedjs_page td')].map(t => t.textContent).filter(t => /^ROW\d{3}/.test(t)),
           };
         });
@@ -58,6 +65,7 @@ const { resolveBrowserPath } = require('../out/browser');
         assert.equal(metrics.overflow, 0, 'Tables must stay inside page width');
         assert.equal(metrics.rows.length, 90, 'Every long-table row must survive pagination exactly once');
         assert.equal(new Set(metrics.rows).size, 90);
+        assert(metrics.columnDrift < 1, 'Column widths must stay the same on every page of a split table');
         console.log(format, orientation, JSON.stringify({ ...metrics, links: metrics.links.length, rows: metrics.rows.length }));
         if (format === 'A4' && orientation === 'portrait') {
           await page.pdf({ path: path.join(__dirname, 'out', 'table-widths.pdf'), preferCSSPageSize: true, printBackground: true });

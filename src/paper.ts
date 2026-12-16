@@ -68,6 +68,21 @@ function lengthMm(value: string, fallback: number): number {
 }
 
 /**
+ * 本文の幅 (mm)。用紙の幅から左右の余白と、本文ページの枠 (線と内側の余白) を引く。
+ * PDF の表の列幅を、ページに分ける前に本文と同じ幅で測るために使う (template.ts)。
+ */
+export function bodyContentWidthMm(cfg: ExportConfig): number {
+  // margin は CSS の書き方 (1〜4 個の値)。左右は 2 番目と 4 番目の値
+  const values = cfg.page.margin.trim().split(/\s+/);
+  const right = lengthMm(values[1] ?? values[0], 18);
+  const left = lengthMm(values[3] ?? values[1] ?? values[0], 18);
+  const frame = cfg.frame.body
+    ? (lengthMm(cfg.frame.padding, 5) + lengthMm(cfg.frame.width, 0)) * 2
+    : 0;
+  return paperMm(cfg).width - left - right - frame;
+}
+
+/**
  * 図の高さの上限 (mm)。
  * Paged.js は 1 ページに収まらない図を丸ごと落とす (白紙ページになる) ため、
  * 本文の高さに収まるところまで縮める。**Word も同じ値を使い、見え方を揃える**。

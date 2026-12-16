@@ -33,7 +33,7 @@ Word output is intended as an **editable draft**. The PDF is the authoritative c
 
 PDF table columns size automatically to their contents, leaving more room for descriptions
 beside short number columns. Columns whose cells are all 8 characters or fewer (numbers, chapters,
-regions) never wrap, in both PDF and Word. Long URLs and identifiers wrap when needed to fit the page,
+regions) never wrap, in both PDF and Word. A table that spans pages keeps the same column widths on every page. Long URLs and identifiers wrap when needed to fit the page,
 including in paragraphs, lists and block quotes outside tables.
 
 ## Requirements

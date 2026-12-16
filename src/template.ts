@@ -1,4 +1,9 @@
-import { figureHeightLimitMm, groupedFigureHeightLimitMm, paperMm } from './paper';
+import {
+  bodyContentWidthMm,
+  figureHeightLimitMm,
+  groupedFigureHeightLimitMm,
+  paperMm,
+} from './paper';
 import { ExportConfig, ExportInput, Heading } from './types';
 
 /**
@@ -199,6 +204,11 @@ th, td { border: 1px solid #999; padding: 3px 5px; word-break: normal; overflow-
 th { background: #f2f2f2; }
 /* 短いセルだけの列 (番号・章・地域など) は改行しない。exporter.ts が class を付ける */
 th.nowrap, td.nowrap { white-space: nowrap; overflow-wrap: normal; }
+/* ページをまたぐ表は Paged.js がページごとの別の表に分けるため、table-layout: auto のままだと
+   ページごとに、そのページの行だけで列幅が決まり直して罫線の位置がずれる。
+   分割前に表全体の行で測った幅を全セルへ書き込み (fixColumnWidthsScript)、その幅で固定する */
+table.fixed-cols { table-layout: fixed; }
+table.fixed-cols th, table.fixed-cols td { box-sizing: border-box; }
 /* 本文の画像。拡大はせず、本文の幅と図の高さの上限に収める。
    1 ページに収まらない画像は Paged.js が丸ごと落とすため、高さも抑える */
 img { max-width: 100%; max-height: ${figureHeightLimitMm(cfg)}mm; width: auto; height: auto; }
@@ -297,6 +307,47 @@ ${lines.join('\n')}
 </section>`;
 }
 
+/**
+ * ページに分ける前に、表の列幅を表全体の行で測って固定するスクリプト。
+ * pagedjs-cli は分割の直前に window.PagedConfig.before を待つ (printer.js)。
+ * この時点の画面は分割前の 1 枚の流れなので、本文を本文の幅にして測る。
+ * 測り方は CSS の table-layout: auto と同じなので、1 ページに収まる表の幅は変わらない。
+ */
+function fixColumnWidthsScript(cfg: ExportConfig): string {
+  const widthMm = bodyContentWidthMm(cfg).toFixed(2);
+  return `<script>
+window.PagedConfig = Object.assign(window.PagedConfig || {}, {
+  before: async function () {
+    if (document.fonts && document.fonts.ready) { await document.fonts.ready; }
+    var body = document.getElementById('body');
+    if (!body) { return; }
+    var saved = body.style.width;
+    body.style.width = '${widthMm}mm';
+    var plans = Array.prototype.map.call(body.querySelectorAll('table'), function (table) {
+      var row = table.rows[0];
+      var total = table.getBoundingClientRect().width;
+      if (!row || !total) { return null; }
+      var cells = Array.prototype.slice.call(row.cells);
+      if (cells.some(function (c) { return c.colSpan > 1; })) { return null; }
+      return { table: table, widths: cells.map(function (c) {
+        return (c.getBoundingClientRect().width / total * 100).toFixed(3) + '%';
+      }) };
+    });
+    body.style.width = saved;
+    plans.forEach(function (plan) {
+      if (!plan) { return; }
+      Array.prototype.forEach.call(plan.table.rows, function (row) {
+        Array.prototype.forEach.call(row.cells, function (cell, i) {
+          if (plan.widths[i]) { cell.style.width = plan.widths[i]; }
+        });
+      });
+      plan.table.classList.add('fixed-cols');
+    });
+  }
+});
+</script>`;
+}
+
 /** Paged.js に渡す完成した HTML を組み立てる */
 export function buildHtml(
   input: ExportInput,
@@ -315,6 +366,7 @@ export function buildHtml(
 ${buildCss(cfg)}
 ${extraCss}
 </style>
+${fixColumnWidthsScript(cfg)}
 </head>
 <body>
 ${buildCover(input, cfg)}

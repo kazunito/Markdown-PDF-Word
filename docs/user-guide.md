@@ -153,6 +153,7 @@ Use ordinary Markdown tables. No column widths are needed.
 | A column whose cells (header included) are all 8 characters or fewer (numbers, chapters, regions…) never wraps | Yes | Yes |
 | Long URLs and identifiers wrap only when needed | Yes | Yes |
 | Rows are never cut; a row that does not fit moves to the next page | Yes | Yes |
+| A table that spans pages keeps the same column widths (vertical rules) on every page; widths follow the contents of the whole table | Yes | Yes |
 | The header row is repeated on the continuation page of a table | No | Yes |
 
 - The 8-character rule keeps short labels such as "No." or "Ch. 10" from being broken across lines. A column that contains even one long cell still wraps, so it does not squeeze the other columns.
